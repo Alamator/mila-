@@ -35,9 +35,9 @@ Usage:
     kg.invalidate("Max", "has_issue", "sports_injury", ended="2026-02-15")
 """
 
-import hashlib
 import json
 import os
+import uuid
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
@@ -145,7 +145,7 @@ class KnowledgeGraph:
             conn.close()
             return existing[0]  # Already exists and still valid
 
-        triple_id = f"t_{sub_id}_{pred}_{obj_id}_{hashlib.md5(f'{valid_from}{datetime.now().isoformat()}'.encode()).hexdigest()[:8]}"
+        triple_id = f"t_{sub_id}_{pred}_{obj_id}_{uuid.uuid4().hex[:8]}"
 
         conn.execute(
             """INSERT INTO triples (id, subject, predicate, object, valid_from, valid_to, confidence, source_closet, source_file)

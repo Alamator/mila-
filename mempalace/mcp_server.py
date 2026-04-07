@@ -20,7 +20,7 @@ Tools (write):
 import sys
 import json
 import logging
-import hashlib
+import uuid
 from datetime import datetime
 
 from .config import MempalaceConfig
@@ -36,6 +36,9 @@ logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
 logger = logging.getLogger("mempalace_mcp")
 
 _config = MempalaceConfig()
+
+READ_ONLY_MODE = False
+WRITE_TOOLS = {"mempalace_add_drawer", "mempalace_kg_add", "mempalace_diary_write"}
 
 
 def _get_collection(create=False):
@@ -212,7 +215,8 @@ def tool_check_duplicate(content: str, threshold: float = 0.9):
             "matches": duplicates,
         }
     except Exception as e:
-        return {"error": str(e)}
+        logger.error(f"Duplicate check error: {e}")
+        return {"error": "Internal error during duplicate check"}
 
 
 def tool_get_aaak_spec():
@@ -264,7 +268,7 @@ def tool_add_drawer(
             "matches": dup["matches"],
         }
 
-    drawer_id = f"drawer_{wing}_{room}_{hashlib.md5((content[:100] + datetime.now().isoformat()).encode()).hexdigest()[:16]}"
+    drawer_id = f"drawer_{wing}_{room}_{uuid.uuid4().hex[:16]}"
 
     try:
         col.add(
@@ -284,7 +288,8 @@ def tool_add_drawer(
         logger.info(f"Filed drawer: {drawer_id} → {wing}/{room}")
         return {"success": True, "drawer_id": drawer_id, "wing": wing, "room": room}
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        logger.error(f"add_drawer error: {e}")
+        return {"success": False, "error": "Failed to file drawer"}
 
 
 def tool_delete_drawer(drawer_id: str):
@@ -361,7 +366,7 @@ def tool_diary_write(agent_name: str, entry: str, topic: str = "general"):
         return _no_palace()
 
     now = datetime.now()
-    entry_id = f"diary_{wing}_{now.strftime('%Y%m%d_%H%M%S')}_{hashlib.md5(entry[:50].encode()).hexdigest()[:8]}"
+    entry_id = f"diary_{wing}_{now.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:8]}"
 
     try:
         col.add(
@@ -389,7 +394,8 @@ def tool_diary_write(agent_name: str, entry: str, topic: str = "general"):
             "timestamp": now.isoformat(),
         }
     except Exception as e:
-        return {"success": False, "error": str(e)}
+        logger.error(f"diary_write error: {e}")
+        return {"success": False, "error": "Failed to write diary entry"}
 
 
 def tool_diary_read(agent_name: str, last_n: int = 10):
@@ -725,6 +731,12 @@ def handle_request(request):
                 "id": req_id,
                 "error": {"code": -32601, "message": f"Unknown tool: {tool_name}"},
             }
+        if READ_ONLY_MODE and tool_name in WRITE_TOOLS:
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32000, "message": "Server is in read-only mode"},
+            }
         try:
             result = TOOLS[tool_name]["handler"](**tool_args)
             return {
@@ -734,7 +746,7 @@ def handle_request(request):
             }
         except Exception as e:
             logger.error(f"Tool error in {tool_name}: {e}")
-            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": str(e)}}
+            return {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32000, "message": "Tool execution failed"}}
 
     return {
         "jsonrpc": "2.0",
@@ -744,7 +756,19 @@ def handle_request(request):
 
 
 def main():
-    logger.info("MemPalace MCP Server starting...")
+    import argparse
+
+    parser = argparse.ArgumentParser(description="MemPalace MCP Server")
+    parser.add_argument("--read-only", action="store_true", help="Disable all write tools")
+    args, _ = parser.parse_known_args()
+
+    if args.read_only:
+        global READ_ONLY_MODE
+        READ_ONLY_MODE = True
+        logger.info("MemPalace MCP Server starting in READ-ONLY mode...")
+    else:
+        logger.info("MemPalace MCP Server starting...")
+
     while True:
         try:
             line = sys.stdin.readline()
