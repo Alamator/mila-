@@ -76,11 +76,36 @@ Three mining modes: **projects** (code and docs), **convos** (conversation expor
 
 After the one-time setup (install → init → mine), you don't run MemPalace commands manually. Your AI uses it for you. There are two ways, depending on which AI you use.
 
-### With Claude, ChatGPT, Cursor (MCP-compatible tools)
+### With Claude, Cursor, Windsurf, Copilot (MCP-compatible tools)
+
+**Claude Code (CLI)**
 
 ```bash
 # Connect MemPalace once
 claude mcp add mempalace -- python -m mempalace.mcp_server
+```
+
+**Cursor, Claude Desktop, Windsurf, and Google Antigravity**
+
+Depending on your AI assistant or editor, you'll need to add the MemPalace MCP server configuration. Ensure you have [`uv`](https://github.com/astral-sh/uv) installed, as we use `uvx` to run the server directly from the repository without manual cloning.
+
+These clients use the standard MCP structure under the `"mcpServers"` object. Add the following to your configuration file:
+
+```json
+{
+  "mcpServers": {
+    "milla-jovovich/mempalace": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+[https://github.com/milla-jovovich/mempalace](https://github.com/milla-jovovich/mempalace)",
+        "python",
+        "-m",
+        "mempalace.mcp_server"
+      ]
+    }
+  }
+}
 ```
 
 Now your AI has 19 tools available through MCP. Ask it anything:
