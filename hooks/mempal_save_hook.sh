@@ -81,10 +81,11 @@ fi
 
 # Count human messages in the JSONL transcript
 if [ -f "$TRANSCRIPT_PATH" ]; then
-    EXCHANGE_COUNT=$(python3 -c "
-import json, sys
+    EXCHANGE_COUNT=$(TRANSCRIPT_PATH="$TRANSCRIPT_PATH" python3 -c "
+import json, os
 count = 0
-with open('$TRANSCRIPT_PATH') as f:
+path = os.environ['TRANSCRIPT_PATH']
+with open(path) as f:
     for line in f:
         try:
             entry = json.loads(line)
@@ -103,8 +104,11 @@ else
     EXCHANGE_COUNT=0
 fi
 
+# Sanitize SESSION_ID before using it as a filename component
+SAFE_SESSION_ID=$(echo "$SESSION_ID" | tr -cd 'a-zA-Z0-9_-')
+
 # Track last save point for this session
-LAST_SAVE_FILE="$STATE_DIR/${SESSION_ID}_last_save"
+LAST_SAVE_FILE="$STATE_DIR/${SAFE_SESSION_ID}_last_save"
 LAST_SAVE=0
 if [ -f "$LAST_SAVE_FILE" ]; then
     LAST_SAVE=$(cat "$LAST_SAVE_FILE")
@@ -113,7 +117,7 @@ fi
 SINCE_LAST=$((EXCHANGE_COUNT - LAST_SAVE))
 
 # Log for debugging (check ~/.mempalace/hook_state/hook.log)
-echo "[$(date '+%H:%M:%S')] Session $SESSION_ID: $EXCHANGE_COUNT exchanges, $SINCE_LAST since last save" >> "$STATE_DIR/hook.log"
+echo "[$(date '+%H:%M:%S')] Session $SAFE_SESSION_ID: $EXCHANGE_COUNT exchanges, $SINCE_LAST since last save" >> "$STATE_DIR/hook.log"
 
 # Time to save?
 if [ "$SINCE_LAST" -ge "$SAVE_INTERVAL" ] && [ "$EXCHANGE_COUNT" -gt 0 ]; then
